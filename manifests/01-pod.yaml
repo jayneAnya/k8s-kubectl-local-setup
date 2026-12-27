@@ -1,0 +1,22 @@
+# Task 3: a single, unmanaged Pod - the smallest deployable unit.
+# If this Pod is deleted, nothing recreates it (contrast with the Deployment).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hello-pod
+  namespace: k8s-lab
+  labels:
+    app: hello-pod
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpine
+      ports:
+        - containerPort: 80
+      resources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

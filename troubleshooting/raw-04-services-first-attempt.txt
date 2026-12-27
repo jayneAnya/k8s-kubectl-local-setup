@@ -1,0 +1,56 @@
+$ kubectl apply -f manifests/04-service-clusterip.yaml -f manifests/05-service-nodeport.yaml
+service/web created
+service/web-nodeport created
+
+$ kubectl get svc -n k8s-lab -o wide
+NAME           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE   SELECTOR
+web            ClusterIP   10.107.36.115   <none>        80/TCP         0s    app=web
+web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   0s    app=web
+
+$ kubectl get endpointslices -n k8s-lab
+NAME                 ADDRESSTYPE   PORTS   ENDPOINTS                             AGE
+web-m8nhq            IPv4          80      10.244.0.15,10.244.0.16,10.244.0.17   0s
+web-nodeport-6htmf   IPv4          80      10.244.0.17,10.244.0.15,10.244.0.16   0s
+
+# Internal: call the ClusterIP Service by DNS name from a throwaway client Pod (6 requests -> load-balanced)
+
+$ kubectl run curl-client -n k8s-lab --rm -i --restart=Never --image=curlimages/curl:8.11.1 --command -- sh -c 'for i in 1 2 3 4 5 6; do curl -s http://web.k8s-lab.svc.cluster.local; done'
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+All commands and output from this session will be recorded in container logs, including credentials and sensitive information passed through the command prompt.
+If you don't see a command prompt, try pressing enter.
+warning: couldn't attach to pod/curl-client, falling back to streaming logs: Internal error occurred: unable to upgrade connection: container curl-client not found in pod curl-client_k8s-lab
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+pod "curl-client" deleted from k8s-lab namespace
+
+# External: NodePort via minikube tunnel URL
+
+$ minikube -p k8s-learning service web-nodeport -n k8s-lab --url
+http://127.0.0.1:43301
+
+$ curl -s http://127.0.0.1:43301
+
+# External alternative: port-forward
+
+$ kubectl port-forward -n k8s-lab svc/web 8080:80 &  ;  curl -s localhost:8080
+<html><head><meta http-equiv='refresh' content='1;url=/login?from=%2F'/><script id='redirect' data-redirect-url='/login?from=%2F' src='/static/03c737e3/scripts/redirect.js'></script></head><body style='background-color:white; color:white;'>
+Authentication required
+<!--
+You are authenticated as: anonymous
+Groups that you are in:
+  anonymous
+Permission you need to have (but didn't): hudson.model.Hudson.Read
+ ... which is implied by: hudson.security.Permission.GenericRead
+ ... which is implied by: hudson.model.Hudson.Administer
+-->
+
+</body></html>                                                                                                                                                                                                                                                                                                            /usr/bin/bash: line 26: kill: (19120) - No such process

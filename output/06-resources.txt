@@ -1,0 +1,62 @@
+$ kubectl top nodes
+NAME           CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+k8s-learning   529m         4%       1122Mi          14%         
+
+$ kubectl top pods -n k8s-lab --sort-by=cpu
+NAME                   CPU(cores)   MEMORY(bytes)   
+cpu-burner             189m         0Mi             
+t5-unschedulable       4m           9Mi             
+t6-quota-exceeded      4m           9Mi             
+t2-crashloop           1m           0Mi             
+web-867fb96c69-bzhlz   1m           9Mi             
+web-867fb96c69-spfcg   1m           9Mi             
+web-867fb96c69-vgg9n   1m           9Mi             
+hello-pod              0m           9Mi             
+
+# cpu-burner wants 2000m but is capped near its 200m limit (CFS throttling).
+
+$ kubectl get pods -n k8s-lab -o custom-columns=NAME:.metadata.name,QOS:.status.qosClass,CPU_REQ:.spec.containers[0].resources.requests.cpu,CPU_LIM:.spec.containers[0].resources.limits.cpu,MEM_REQ:.spec.containers[0].resources.requests.memory,MEM_LIM:.spec.containers[0].resources.limits.memory
+NAME                   QOS          CPU_REQ   CPU_LIM   MEM_REQ   MEM_LIM
+cpu-burner             Guaranteed   200m      200m      32Mi      32Mi
+hello-pod              Burstable    50m       100m      32Mi      64Mi
+t1-bad-image           Burstable    50m       200m      32Mi      128Mi
+t2-crashloop           Burstable    50m       200m      32Mi      128Mi
+t5-unschedulable       Burstable    50m       200m      32Mi      128Mi
+t6-quota-exceeded      Burstable    100m      200m      64Mi      128Mi
+web-867fb96c69-bzhlz   Burstable    100m      250m      64Mi      128Mi
+web-867fb96c69-spfcg   Burstable    100m      250m      64Mi      128Mi
+web-867fb96c69-vgg9n   Burstable    100m      250m      64Mi      128Mi
+
+# t1/t5/t6/t2 had no (or partial) resources in their manifests - the LimitRange filled in the defaults above.
+
+$ kubectl describe node k8s-learning | sed -n '/Allocated resources/,/Events/p'
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests     Limits
+  --------           --------     ------
+  cpu                1650m (13%)  1850m (15%)
+  memory             786Mi (10%)  1162Mi (14%)
+  ephemeral-storage  0 (0%)       0 (0%)
+  hugepages-1Gi      0 (0%)       0 (0%)
+  hugepages-2Mi      0 (0%)       0 (0%)
+Events:
+
+$ kubectl describe resourcequota lab-quota -n k8s-lab
+Name:            lab-quota
+Namespace:       k8s-lab
+Resource         Used   Hard
+--------         ----   ----
+limits.cpu       1850m  3
+limits.memory    992Mi  2Gi
+pods             9      15
+requests.cpu     800m   1500m
+requests.memory  416Mi  1Gi
+
+$ kubectl describe limitrange default-limits -n k8s-lab
+Name:       default-limits
+Namespace:  k8s-lab
+Type        Resource  Min  Max  Default Request  Default Limit  Max Limit/Request Ratio
+----        --------  ---  ---  ---------------  -------------  -----------------------
+Container   cpu       -    -    50m              200m           -
+Container   memory    -    -    32Mi             128Mi          -
+

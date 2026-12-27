@@ -1,0 +1,104 @@
+$ kubectl apply -f manifests/02-configmap.yaml -f manifests/03-deployment.yaml
+configmap/web-content created
+deployment.apps/web created
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=120s
+Waiting for deployment "web" rollout to finish: 0 of 3 updated replicas are available...
+Waiting for deployment "web" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "web" rollout to finish: 2 of 3 updated replicas are available...
+deployment "web" successfully rolled out
+
+$ kubectl get deploy,rs,pods -n k8s-lab -l app=web -o wide
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES              SELECTOR
+deployment.apps/web   3/3     3            3           4s    nginx        nginx:1.27-alpine   app=web
+
+NAME                             DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES              SELECTOR
+replicaset.apps/web-867fb96c69   3         3         3       4s    nginx        nginx:1.27-alpine   app=web,pod-template-hash=867fb96c69
+
+NAME                       READY   STATUS    RESTARTS   AGE   IP           NODE           NOMINATED NODE   READINESS GATES
+pod/web-867fb96c69-mv26v   1/1     Running   0          4s    10.244.0.6   k8s-learning   <none>           <none>
+pod/web-867fb96c69-sw57z   1/1     Running   0          4s    10.244.0.8   k8s-learning   <none>           <none>
+pod/web-867fb96c69-xpwss   1/1     Running   0          4s    10.244.0.7   k8s-learning   <none>           <none>
+
+# Self-healing: delete one replica and watch the ReplicaSet replace it
+
+$ kubectl delete pod web-867fb96c69-mv26v -n k8s-lab --wait=true
+pod "web-867fb96c69-mv26v" deleted from k8s-lab namespace
+
+$ kubectl get pods -n k8s-lab -l app=web
+NAME                   READY   STATUS    RESTARTS   AGE
+web-867fb96c69-sw57z   1/1     Running   0          12s
+web-867fb96c69-wvsg7   1/1     Running   0          8s
+web-867fb96c69-xpwss   1/1     Running   0          12s
+
+# Scaling
+
+$ kubectl scale deployment/web -n k8s-lab --replicas=5
+deployment.apps/web scaled
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=90s
+Waiting for deployment "web" rollout to finish: 3 of 5 updated replicas are available...
+Waiting for deployment "web" rollout to finish: 4 of 5 updated replicas are available...
+deployment "web" successfully rolled out
+
+$ kubectl get pods -n k8s-lab -l app=web
+NAME                   READY   STATUS    RESTARTS   AGE
+web-867fb96c69-2tcvs   1/1     Running   0          3s
+web-867fb96c69-hxcqc   1/1     Running   0          3s
+web-867fb96c69-sw57z   1/1     Running   0          15s
+web-867fb96c69-wvsg7   1/1     Running   0          11s
+web-867fb96c69-xpwss   1/1     Running   0          15s
+
+$ kubectl scale deployment/web -n k8s-lab --replicas=3
+deployment.apps/web scaled
+
+# Rolling update to a new image, then roll back
+
+$ kubectl set image deployment/web -n k8s-lab nginx=nginx:1.28-alpine
+deployment.apps/web image updated
+
+$ kubectl annotate deployment/web -n k8s-lab kubernetes.io/change-cause=upgrade nginx to 1.28-alpine --overwrite
+error: all resources must be specified before annotation changes: nginx
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=180s
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+deployment "web" successfully rolled out
+
+$ kubectl rollout history deployment/web -n k8s-lab
+deployment.apps/web 
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+
+
+$ kubectl rollout undo deployment/web -n k8s-lab
+Warning: resource deployments/web was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/web rolled back
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=120s
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+deployment "web" successfully rolled out
+
+$ kubectl get deploy web -n k8s-lab -o jsonpath='{.spec.template.spec.containers[0].image}'; echo
+nginx:1.27-alpine
+

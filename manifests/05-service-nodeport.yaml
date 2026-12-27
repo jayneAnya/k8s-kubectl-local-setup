@@ -1,0 +1,16 @@
+# Task 5 (external): exposes the same Pods on a fixed port of every node.
+# On minikube + Docker driver, reach it with: minikube -p k8s-learning service web-nodeport -n k8s-lab --url
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-nodeport
+  namespace: k8s-lab
+spec:
+  type: NodePort
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080

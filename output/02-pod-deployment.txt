@@ -1,0 +1,28 @@
+$ kubectl apply -f manifests/06-limitrange-quota.yaml
+limitrange/default-limits created
+resourcequota/lab-quota created
+
+$ kubectl apply -f manifests/01-pod.yaml
+pod/hello-pod created
+
+$ kubectl wait --for=condition=Ready pod/hello-pod -n k8s-lab --timeout=120s
+pod/hello-pod condition met
+
+$ kubectl get pod hello-pod -n k8s-lab -o wide
+NAME        READY   STATUS    RESTARTS   AGE   IP           NODE           NOMINATED NODE   READINESS GATES
+hello-pod   1/1     Running   0          33s   10.244.0.4   k8s-learning   <none>           <none>
+
+$ kubectl exec -n k8s-lab hello-pod -- nginx -v
+nginx version: nginx/1.27.5
+
+$ kubectl delete pod hello-pod -n k8s-lab
+pod "hello-pod" deleted from k8s-lab namespace
+
+$ kubectl get pods -n k8s-lab
+No resources found in k8s-lab namespace.
+
+# A bare Pod is not recreated after deletion - no controller owns it.
+
+$ kubectl apply -f manifests/01-pod.yaml
+pod/hello-pod created
+

@@ -1,0 +1,11 @@
+# Scenario 2: the container's process exits non-zero on start -> CrashLoopBackOff
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t2-crashloop
+  namespace: k8s-lab
+spec:
+  containers:
+    - name: app
+      image: busybox:1.37
+      command: ["sh", "-c", "echo 'starting app...'; echo 'FATAL: required env var DB_HOST is not set' >&2; exit 1"]

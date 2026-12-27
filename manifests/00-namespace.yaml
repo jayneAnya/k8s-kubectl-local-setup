@@ -1,0 +1,7 @@
+# Isolates every object in this project so it can be inspected and removed as a unit.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k8s-lab
+  labels:
+    project: k8s-kubectl-local-setup

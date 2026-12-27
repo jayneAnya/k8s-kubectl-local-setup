@@ -1,0 +1,165 @@
+=============== T1: ImagePullBackOff ===============
+$ kubectl get pod t1-bad-image -n k8s-lab
+NAME           READY   STATUS             RESTARTS   AGE
+t1-bad-image   0/1     ImagePullBackOff   0          71s
+
+$ kubectl get events -n k8s-lab --field-selector involvedObject.name=t1-bad-image
+TYPE      REASON      MESSAGE
+Normal    Scheduled   Successfully assigned k8s-lab/t1-bad-image to k8s-learning
+Normal    BackOff     Back-off pulling image "nginx:1.27-alpne"
+Warning   Failed      Error: ImagePullBackOff
+Normal    Pulling     Pulling image "nginx:1.27-alpne"
+Warning   Failed      Failed to pull image "nginx:1.27-alpne": Error response from daemon: manifest for nginx:1.27-alpne not found: manifest unknown: manifest unknown
+Warning   Failed      Error: ErrImagePull
+
+# FIX: correct the tag (image is one of the few mutable Pod fields)
+$ kubectl set image pod/t1-bad-image -n k8s-lab nginx=nginx:1.27-alpine
+pod/t1-bad-image image updated
+
+$ kubectl wait --for=condition=Ready pod/t1-bad-image -n k8s-lab --timeout=60s
+pod/t1-bad-image condition met
+
+=============== T2: CrashLoopBackOff ===============
+$ kubectl get pod t2-crashloop -n k8s-lab
+NAME           READY   STATUS   RESTARTS      AGE
+t2-crashloop   0/1     Error    3 (27s ago)   72s
+
+$ kubectl describe pod t2-crashloop -n k8s-lab | sed -n '/State:/,/Restart Count/p'
+    State:          Terminated
+      Reason:       Error
+      Exit Code:    1
+      Started:      Sun, 27 Dec 2026 19:34:10 +0100
+      Finished:     Sun, 27 Dec 2026 19:34:11 +0100
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    1
+      Started:      Sun, 27 Dec 2026 19:33:44 +0100
+      Finished:     Sun, 27 Dec 2026 19:33:44 +0100
+    Ready:          False
+    Restart Count:  3
+
+$ kubectl logs t2-crashloop -n k8s-lab
+starting app...
+FATAL: required env var DB_HOST is not set
+
+$ kubectl logs t2-crashloop -n k8s-lab --previous
+unable to retrieve container logs for docker://24178fe9ea011330476cdcba60ef4a486f8b106e7c50a87f79b10c5e8700eb3d
+# FIX: logs show DB_HOST is missing. Command/env are immutable on a Pod, so recreate it with the env var set (and a check that honours it).
+$ kubectl delete pod t2-crashloop -n k8s-lab --wait=true && cat <<'EOF' | kubectl apply -f -
+apiVersion: v1
+kind: Pod
+metadata: {name: t2-crashloop, namespace: k8s-lab}
+spec:
+  containers:
+    - name: app
+      image: busybox:1.37
+      env: [{name: DB_HOST, value: db.k8s-lab.svc.cluster.local}]
+      command: [sh, -c, 'test -n "$DB_HOST" || { echo FATAL: DB_HOST not set >&2; exit 1; }; echo connected to $DB_HOST; sleep 3600']
+EOF
+pod "t2-crashloop" deleted from k8s-lab namespace
+pod/t2-crashloop created
+
+$ kubectl wait --for=condition=Ready pod/t2-crashloop -n k8s-lab --timeout=60s
+pod/t2-crashloop condition met
+
+$ kubectl logs t2-crashloop -n k8s-lab
+connected to db.k8s-lab.svc.cluster.local
+
+=============== T3: OOMKilled ===============
+$ kubectl get pod t3-oomkilled -n k8s-lab
+NAME           READY   STATUS      RESTARTS   AGE
+t3-oomkilled   0/1     OOMKilled   0          77s
+
+$ kubectl get pod t3-oomkilled -n k8s-lab -o jsonpath='{.status.containerStatuses[0].state.terminated}'; echo
+{"containerID":"docker://f51cf2a350223b9b42d75b67bce18d07b9697b6c7db85177473431e256a50794","exitCode":137,"finishedAt":"2026-12-27T18:33:22Z","reason":"OOMKilled","startedAt":"2026-12-27T18:33:21Z"}
+
+$ kubectl describe pod t3-oomkilled -n k8s-lab | sed -n '/Limits:/,/Requests:/p;/Last State\|State:/,/Exit Code/p' | head -12
+    State:          Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+    Limits:
+      cpu:     200m
+      memory:  32Mi
+    Requests:
+
+# FIX: the limit must cover the real working set. 'tail /dev/zero' grows forever, so it can never fit; the true fix is
+# right-sizing the limit for a real workload (see output/06-resources.txt for a bounded allocation under a limit).
+$ kubectl delete pod t3-oomkilled -n k8s-lab
+pod "t3-oomkilled" deleted from k8s-lab namespace
+
+=============== T4: Service with no endpoints ===============
+$ kubectl get svc t4-web-typo -n k8s-lab -o wide
+NAME          TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+t4-web-typo   ClusterIP   10.99.224.60   <none>        80/TCP    78s   app=wbe
+
+$ kubectl describe svc t4-web-typo -n k8s-lab | grep -E 'Selector|Endpoints'
+Selector:                 app=wbe
+Endpoints:                
+
+$ kubectl get pods -n k8s-lab -l app=wbe
+No resources found in k8s-lab namespace.
+
+$ kubectl get pods -n k8s-lab -l app=web
+NAME                   READY   STATUS    RESTARTS   AGE
+web-867fb96c69-bzhlz   1/1     Running   0          3m21s
+web-867fb96c69-spfcg   1/1     Running   0          3m18s
+web-867fb96c69-vgg9n   1/1     Running   0          3m24s
+
+# FIX: point the selector at the real Pod label
+$ kubectl patch svc t4-web-typo -n k8s-lab -p '{"spec":{"selector":{"app":"web"}}}'
+service/t4-web-typo patched
+
+$ kubectl get endpointslices -n k8s-lab -l kubernetes.io/service-name=t4-web-typo
+NAME                ADDRESSTYPE   PORTS   ENDPOINTS                             AGE
+t4-web-typo-6np65   IPv4          80      10.244.0.15,10.244.0.16,10.244.0.17   80s
+
+=============== T5: Pending / FailedScheduling ===============
+$ kubectl get pod t5-unschedulable -n k8s-lab
+NAME               READY   STATUS    RESTARTS   AGE
+t5-unschedulable   0/1     Pending   0          80s
+
+$ kubectl get events -n k8s-lab --field-selector involvedObject.name=t5-unschedulable
+TYPE      REASON             MESSAGE
+Warning   FailedScheduling   0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: 0/1 nodes are available: 1 Preemption is not helpful
+
+$ kubectl get nodes --show-labels
+NAME           STATUS   ROLES           AGE    VERSION   LABELS
+k8s-learning   Ready    control-plane   6m6s   v1.35.1   beta.kubernetes.io/arch=amd64,beta.kubernetes.io/os=linux,kubernetes.io/arch=amd64,kubernetes.io/hostname=k8s-learning,kubernetes.io/os=linux,minikube.k8s.io/commit=c93a4cb9311efc66b90d33ea03f75f2c4120e9b0,minikube.k8s.io/name=k8s-learning,minikube.k8s.io/primary=true,minikube.k8s.io/updated_at=2026_12_27T19_28_18_0700,minikube.k8s.io/version=v1.38.1,node-role.kubernetes.io/control-plane=,node.kubernetes.io/exclude-from-external-load-balancers=
+
+# FIX (option A, used here): label the node so the selector is satisfiable
+$ kubectl label node k8s-learning disktype=ssd
+node/k8s-learning labeled
+
+$ kubectl wait --for=condition=Ready pod/t5-unschedulable -n k8s-lab --timeout=60s
+pod/t5-unschedulable condition met
+
+$ kubectl label node k8s-learning disktype-
+node/k8s-learning unlabeled
+
+=============== T6: rejected at admission (LimitRange + ResourceQuota) ===============
+$ kubectl apply -f troubleshooting/broken/t6-quota-exceeded.yaml
+The Pod "t6-quota-exceeded" is invalid: spec.containers[0].resources.requests: Invalid value: "2": must be less than or equal to cpu limit of 200m
+
+# Attempt 1 failed: no limit was given, so the LimitRange injected default limit cpu=200m, and request(2) > limit(200m).
+# Attempt 2: give an explicit limit -> now the ResourceQuota rejects it.
+$ kubectl patch --local -f troubleshooting/broken/t6-quota-exceeded.yaml --type=json -p '[{"op":"add","path":"/spec/containers/0/resources/limits","value":{"cpu":"2","memory":"128Mi"}}]' -o yaml | kubectl apply -f -
+Error from server (Forbidden): error when creating "STDIN": pods "t6-quota-exceeded" is forbidden: exceeded quota: lab-quota, requested: limits.cpu=2,requests.cpu=2, used: limits.cpu=1450m,requests.cpu=500m, limited: limits.cpu=3,requests.cpu=1500m
+
+$ kubectl describe resourcequota lab-quota -n k8s-lab
+Name:            lab-quota
+Namespace:       k8s-lab
+Resource         Used   Hard
+--------         ----   ----
+limits.cpu       1450m  3
+limits.memory    832Mi  2Gi
+pods             7      15
+requests.cpu     500m   1500m
+requests.memory  320Mi  1Gi
+
+# FIX: request what the app needs, within the namespace budget
+$ kubectl patch --local -f troubleshooting/broken/t6-quota-exceeded.yaml --type=json -p '[{"op":"replace","path":"/spec/containers/0/resources/requests/cpu","value":"100m"}]' -o yaml | kubectl apply -f -
+pod/t6-quota-exceeded created
+
+$ kubectl wait --for=condition=Ready pod/t6-quota-exceeded -n k8s-lab --timeout=60s
+pod/t6-quota-exceeded condition met
+

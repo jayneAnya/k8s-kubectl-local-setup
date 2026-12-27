@@ -1,0 +1,30 @@
+# Task 8: namespace-level guardrails.
+# LimitRange fills in defaults for containers that omit resources;
+# ResourceQuota caps the total the namespace may request.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-limits
+  namespace: k8s-lab
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 32Mi
+      default:
+        cpu: 200m
+        memory: 128Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: lab-quota
+  namespace: k8s-lab
+spec:
+  hard:
+    pods: "15"
+    requests.cpu: "1500m"
+    requests.memory: 1Gi
+    limits.cpu: "3"
+    limits.memory: 2Gi

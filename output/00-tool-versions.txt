@@ -1,0 +1,29 @@
+$ docker version --format 'Client: {{.Client.Version}}  Server: {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})'
+Client: 29.0.1  Server: 29.0.1 (linux/amd64)
+
+$ minikube version
+minikube version: v1.38.1
+commit: c93a4cb9311efc66b90d33ea03f75f2c4120e9b0
+
+$ kubectl version
+Client Version: v1.37.2
+Kustomize Version: v5.8.1
+Server Version: v1.35.1
+Warning: version difference between client (1.37) and server (1.35) exceeds the supported minor version skew of +/-1
+
+$ kind version
+kind v0.34.0-alpha+9fde029cabc17d go1.27.4 linux/amd64
+
+$ minikube profile list
+┌──────────────┬────────┬─────────┬──────────────┬─────────┬─────────┬───────┬────────────────┬────────────────────┐
+│   PROFILE    │ DRIVER │ RUNTIME │      IP      │ VERSION │ STATUS  │ NODES │ ACTIVE PROFILE │ ACTIVE KUBECONTEXT │
+├──────────────┼────────┼─────────┼──────────────┼─────────┼─────────┼───────┼────────────────┼────────────────────┤
+│ k8s-learning │ docker │ docker  │ 192.168.58.2 │ v1.35.1 │ OK      │ 1     │                │ *                  │
+│ minikube     │ docker │ docker  │ 192.168.49.2 │ v1.35.1 │ Stopped │ 1     │ *              │                    │
+└──────────────┴────────┴─────────┴──────────────┴─────────┴─────────┴───────┴────────────────┴────────────────────┘
+
+$ minikube -p k8s-learning addons list | grep enabled
+│ default-storageclass        │ k8s-learning │ enabled ✅ │ Kubernetes                             │
+│ metrics-server              │ k8s-learning │ enabled ✅ │ Kubernetes                             │
+│ storage-provisioner         │ k8s-learning │ enabled ✅ │ minikube                               │
+

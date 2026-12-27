@@ -1,0 +1,17 @@
+# Scenario 3: process uses more memory than its limit -> OOMKilled (exit code 137)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t3-oomkilled
+  namespace: k8s-lab
+spec:
+  restartPolicy: Never
+  containers:
+    - name: hog
+      image: busybox:1.37
+      command: ["sh", "-c", "echo 'allocating memory...'; tail /dev/zero"]   # buffers an endless line in RAM
+      resources:
+        requests:
+          memory: 16Mi
+        limits:
+          memory: 32Mi            # BUG: far below what the workload needs

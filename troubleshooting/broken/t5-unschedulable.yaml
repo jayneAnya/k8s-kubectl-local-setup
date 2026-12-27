@@ -1,0 +1,12 @@
+# Scenario 5: nodeSelector no node satisfies -> Pod stuck Pending (FailedScheduling)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t5-unschedulable
+  namespace: k8s-lab
+spec:
+  nodeSelector:
+    disktype: ssd                 # BUG: no node carries this label
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpine

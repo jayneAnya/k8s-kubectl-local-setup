@@ -1,0 +1,15 @@
+# Task 5 (internal): stable virtual IP + DNS name (web.k8s-lab.svc.cluster.local)
+# that load-balances across all ready Pods labelled app=web.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: k8s-lab
+spec:
+  type: ClusterIP
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

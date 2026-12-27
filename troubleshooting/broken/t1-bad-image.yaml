@@ -1,0 +1,10 @@
+# Scenario 1: typo in the image tag -> ErrImagePull / ImagePullBackOff
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t1-bad-image
+  namespace: k8s-lab
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpne      # BUG: "alpne" instead of "alpine"

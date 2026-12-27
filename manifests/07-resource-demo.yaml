@@ -1,0 +1,23 @@
+# Task 8: observe limits being enforced.
+# - cpu-burner tries to use 2 full cores but is throttled to its 200m limit (kubectl top shows ~200m).
+# - requests == limits for every resource gives the Pod the "Guaranteed" QoS class
+#   (last to be evicted under node memory pressure).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cpu-burner
+  namespace: k8s-lab
+  labels:
+    app: cpu-burner
+spec:
+  containers:
+    - name: burner
+      image: busybox:1.37
+      command: ["sh", "-c", "for i in 1 2; do (while :; do :; done) & done; wait"]
+      resources:
+        requests:
+          cpu: 200m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 32Mi

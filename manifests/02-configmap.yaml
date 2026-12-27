@@ -1,0 +1,19 @@
+# Custom landing page served by the Deployment, so responses show which Pod answered.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-content
+  namespace: k8s-lab
+data:
+  default.conf: |
+    server {
+      listen 80;
+      location / {
+        default_type text/plain;
+        return 200 "Hello from Kubernetes! Served by pod: $hostname\n";
+      }
+      location /healthz {
+        access_log off;
+        return 200 "ok\n";
+      }
+    }

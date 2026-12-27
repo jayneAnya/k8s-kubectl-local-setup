@@ -1,0 +1,14 @@
+# Scenario 6: request exceeds the namespace ResourceQuota -> rejected at admission
+apiVersion: v1
+kind: Pod
+metadata:
+  name: t6-quota-exceeded
+  namespace: k8s-lab
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.27-alpine
+      resources:
+        requests:
+          cpu: "2"                # BUG: quota allows 1500m in total for the namespace
+          memory: 64Mi

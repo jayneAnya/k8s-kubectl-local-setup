@@ -1,0 +1,35 @@
+$ kubectl get svc -n k8s-lab -o wide
+NAME           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE   SELECTOR
+web            ClusterIP   10.107.36.115   <none>        80/TCP         68s   app=web
+web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   68s   app=web
+
+$ kubectl get endpointslices -n k8s-lab
+NAME                 ADDRESSTYPE   PORTS   ENDPOINTS                             AGE
+web-m8nhq            IPv4          80      10.244.0.15,10.244.0.16,10.244.0.17   69s
+web-nodeport-6htmf   IPv4          80      10.244.0.17,10.244.0.15,10.244.0.16   69s
+
+# Internal: call the ClusterIP Service by DNS name from a throwaway client Pod (6 requests -> load-balanced)
+
+$ kubectl run curl-client -n k8s-lab --rm -i --quiet --restart=Never --image=curlimages/curl:8.11.1 --command -- sh -c 'sleep 2; for i in 1 2 3 4 5 6; do curl -s http://web.k8s-lab.svc.cluster.local; done'
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+
+# External (NodePort): minikube service keeps a tunnel open while it runs (Docker driver)
+
+$ minikube -p k8s-learning service web-nodeport -n k8s-lab --url &
+http://127.0.0.1:39965
+
+$ curl -s http://127.0.0.1:39965  (x3)
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+
+# External (port-forward) on 8081 - 8080 is taken by a local Jenkins service (systemd, in WSL)
+
+$ kubectl port-forward -n k8s-lab svc/web 8081:80 &
+$ curl -s localhost:8081
+Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n

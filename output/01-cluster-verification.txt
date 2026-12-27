@@ -1,0 +1,23 @@
+$ kubectl config current-context
+k8s-learning
+
+$ kubectl cluster-info
+Kubernetes control plane is running at https://127.0.0.1:55765
+CoreDNS is running at https://127.0.0.1:55765/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+
+To further debug and diagnose cluster problems, use 'kubectl cluster-info dump'.
+
+$ kubectl get nodes -o wide
+NAME           STATUS   ROLES           AGE   VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                     CONTAINER-RUNTIME
+k8s-learning   Ready    control-plane   17s   v1.35.1   192.168.58.2   <none>        Debian GNU/Linux 12 (bookworm)   6.6.87.2-microsoft-standard-WSL2   docker://29.2.1
+
+$ kubectl get pods -n kube-system
+NAME                                   READY   STATUS              RESTARTS   AGE
+coredns-7d764666f9-lgt9p               0/1     Running             0          7s
+etcd-k8s-learning                      0/1     Running             0          13s
+kube-apiserver-k8s-learning            0/1     Running             0          13s
+kube-controller-manager-k8s-learning   0/1     Running             0          15s
+kube-proxy-j4ff4                       1/1     Running             0          8s
+kube-scheduler-k8s-learning            0/1     Running             0          13s
+metrics-server-9d74bb658-x2p4r         0/1     ContainerCreating   0          1s
+storage-provisioner                    1/1     Running             0          9s
