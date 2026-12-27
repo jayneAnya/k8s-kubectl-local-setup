@@ -25,6 +25,8 @@ spec:
         app: web
         tier: frontend
     spec:
+      serviceAccountName: web            # dedicated identity (09-rbac.yaml); bound to no Role
+      automountServiceAccountToken: false  # nginx never calls the Kubernetes API, so no token
       containers:
         - name: nginx
           image: nginx:1.27-alpine

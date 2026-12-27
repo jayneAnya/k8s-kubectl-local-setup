@@ -1,0 +1,105 @@
+# RBAC: who may do what inside the k8s-lab namespace (least privilege).
+#
+# Role / RoleBinding are namespaced: a Role here grants nothing in kube-system or any other
+# namespace, which is what gives namespace isolation. (ClusterRole / ClusterRoleBinding
+# would apply cluster-wide and are deliberately not used.)
+#
+# Identities (ServiceAccounts, so they can be tested with --as or a real token):
+#   web          - runs the nginx Pods. Needs no API access, so it gets no Role and
+#                  no API token is mounted into its Pods.
+#   lab-viewer   - read-only: inspect workloads, logs and events. No access to Secrets.
+#   lab-deployer - e.g. a CI pipeline: may roll out Deployments, Services, ConfigMaps and
+#                  the HPA, but may not read Secrets or change RBAC (no privilege escalation).
+#
+# Test with:
+#   kubectl auth can-i --list -n k8s-lab --as=system:serviceaccount:k8s-lab:lab-viewer
+#   kubectl auth can-i get secrets -n k8s-lab --as=system:serviceaccount:k8s-lab:lab-viewer
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+  namespace: k8s-lab
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lab-viewer
+  namespace: k8s-lab
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lab-deployer
+  namespace: k8s-lab
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: viewer
+  namespace: k8s-lab
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, services, endpoints, configmaps, events, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  # Secrets are intentionally absent: "list secrets" would reveal every value.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+  namespace: k8s-lab
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, deployments/scale]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [services, configmaps]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch]
+  # No secrets, no delete, and no roles/rolebindings: a deployer cannot grant itself more.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lab-viewer-binding
+  namespace: k8s-lab
+subjects:
+  - kind: ServiceAccount
+    name: lab-viewer
+    namespace: k8s-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: viewer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lab-deployer-binding
+  namespace: k8s-lab
+subjects:
+  - kind: ServiceAccount
+    name: lab-deployer
+    namespace: k8s-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer

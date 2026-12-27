@@ -14,6 +14,7 @@ kubectl config use-context "$PROFILE"
 
 kubectl apply -f manifests/00-namespace.yaml        # namespace must exist before anything inside it
 kubectl apply -f manifests/06-limitrange-quota.yaml # guardrails before workloads
+kubectl apply -f manifests/09-rbac.yaml             # ServiceAccounts must exist before Pods that use them
 kubectl apply -f manifests/02-configmap.yaml -f manifests/02-secret.yaml  # config before the Pods that use it
 kubectl apply -f manifests/01-pod.yaml -f manifests/03-deployment.yaml
 kubectl apply -f manifests/04-service-clusterip.yaml -f manifests/05-service-nodeport.yaml

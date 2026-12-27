@@ -1,0 +1,148 @@
+# Task: RBAC and namespace isolation (2026-12-27)
+
+$ kubectl apply -f manifests/09-rbac.yaml -f manifests/03-deployment.yaml
+serviceaccount/web unchanged
+serviceaccount/lab-viewer unchanged
+serviceaccount/lab-deployer unchanged
+role.rbac.authorization.k8s.io/viewer unchanged
+role.rbac.authorization.k8s.io/deployer unchanged
+rolebinding.rbac.authorization.k8s.io/lab-viewer-binding unchanged
+rolebinding.rbac.authorization.k8s.io/lab-deployer-binding unchanged
+deployment.apps/web unchanged
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=120s
+deployment "web" successfully rolled out
+
+$ kubectl get serviceaccounts,roles,rolebindings -n k8s-lab
+NAME                          AGE
+serviceaccount/default        58m
+serviceaccount/lab-deployer   61s
+serviceaccount/lab-viewer     61s
+serviceaccount/web            61s
+
+NAME                                      CREATED AT
+role.rbac.authorization.k8s.io/deployer   2026-12-27T19:26:32Z
+role.rbac.authorization.k8s.io/viewer     2026-12-27T19:26:32Z
+
+NAME                                                         ROLE            AGE
+rolebinding.rbac.authorization.k8s.io/lab-deployer-binding   Role/deployer   61s
+rolebinding.rbac.authorization.k8s.io/lab-viewer-binding     Role/viewer     61s
+
+$ kubectl describe role viewer -n k8s-lab
+Name:         viewer
+Labels:       <none>
+Annotations:  <none>
+PolicyRule:
+  Resources                             Non-Resource URLs  Resource Names  Verbs
+  ---------                             -----------------  --------------  -----
+  configmaps                            []                 []              [get list watch]
+  endpoints                             []                 []              [get list watch]
+  events                                []                 []              [get list watch]
+  pods/log                              []                 []              [get list watch]
+  pods                                  []                 []              [get list watch]
+  serviceaccounts                       []                 []              [get list watch]
+  services                              []                 []              [get list watch]
+  deployments.apps                      []                 []              [get list watch]
+  replicasets.apps                      []                 []              [get list watch]
+  horizontalpodautoscalers.autoscaling  []                 []              [get list watch]
+  endpointslices.discovery.k8s.io       []                 []              [get list watch]
+
+$ kubectl describe rolebinding lab-viewer-binding -n k8s-lab
+Name:         lab-viewer-binding
+Labels:       <none>
+Annotations:  <none>
+Role:
+  Kind:  Role
+  Name:  viewer
+Subjects:
+  Kind            Name        Namespace
+  ----            ----        ---------
+  ServiceAccount  lab-viewer  k8s-lab
+
+# Permission matrix (kubectl auth can-i ... --as=system:serviceaccount:k8s-lab:<sa>)
+IDENTITY       VERB RESOURCE                                  ALLOWED
+lab-viewer     get pods                                       yes
+lab-viewer     get pods/log                                   yes
+lab-viewer     delete pods                                    no
+lab-viewer     get secrets                                    no
+lab-viewer     list secrets                                   no
+lab-viewer     patch deployments                              no
+lab-viewer     create horizontalpodautoscalers.autoscaling    no
+lab-viewer     create rolebindings.rbac.authorization.k8s.io  no
+lab-viewer     get pods (namespace kube-system)               no
+lab-viewer     get pods (namespace default)                   no
+lab-viewer     list nodes (cluster-scoped)                    no
+lab-deployer   get pods                                       yes
+lab-deployer   get pods/log                                   yes
+lab-deployer   delete pods                                    no
+lab-deployer   get secrets                                    no
+lab-deployer   list secrets                                   no
+lab-deployer   patch deployments                              yes
+lab-deployer   create horizontalpodautoscalers.autoscaling    yes
+lab-deployer   create rolebindings.rbac.authorization.k8s.io  no
+lab-deployer   get pods (namespace kube-system)               no
+lab-deployer   get pods (namespace default)                   no
+lab-deployer   list nodes (cluster-scoped)                    no
+web            get pods (no Role bound)                       no
+
+# Real requests authenticated only by a short-lived lab-viewer token (no --as impersonation).
+# A throwaway kubeconfig holds just the API server, its CA and the token (token not printed):
+$ TOKEN=$(kubectl create token lab-viewer -n k8s-lab --duration=10m)
+$ kubectl --kubeconfig=<lab-viewer token only> auth whoami
+ATTRIBUTE                                           VALUE
+Username                                            system:serviceaccount:k8s-lab:lab-viewer
+UID                                                 7619fe53-c6b8-429a-b41f-c0a2d73bf9bb
+Groups                                              [system:serviceaccounts system:serviceaccounts:k8s-lab system:authenticated]
+Extra: authentication.kubernetes.io/credential-id   [JTI=ee5a35c5-9d25-4b92-90f8-953aa28f5328]
+
+$ kubectl --kubeconfig=<lab-viewer token only> get pods -n k8s-lab
+NAME                   READY   STATUS    RESTARTS   AGE
+hello-pod              1/1     Running   0          58m
+web-7b97b97655-cn2lz   1/1     Running   0          45s
+web-7b97b97655-hgktj   1/1     Running   0          39s
+web-7b97b97655-hk9bb   1/1     Running   0          42s
+
+$ kubectl --kubeconfig=<lab-viewer token only> logs -n k8s-lab hello-pod --tail=2
+2026/12/27 18:29:42 [notice] 1#1: start worker process 40
+2026/12/27 18:29:42 [notice] 1#1: start worker process 41
+
+$ kubectl --kubeconfig=<lab-viewer token only> get secrets -n k8s-lab
+Error from server (Forbidden): secrets is forbidden: User "system:serviceaccount:k8s-lab:lab-viewer" cannot list resource "secrets" in API group "" in the namespace "k8s-lab"
+
+$ kubectl --kubeconfig=<lab-viewer token only> get pods -n kube-system
+Error from server (Forbidden): pods is forbidden: User "system:serviceaccount:k8s-lab:lab-viewer" cannot list resource "pods" in API group "" in the namespace "kube-system"
+
+$ kubectl --kubeconfig=<lab-viewer token only> delete pod -n k8s-lab hello-pod
+Error from server (Forbidden): pods "hello-pod" is forbidden: User "system:serviceaccount:k8s-lab:lab-viewer" cannot delete resource "pods" in API group "" in the namespace "k8s-lab"
+
+# lab-deployer can roll out but not escalate:
+$ kubectl rollout restart deployment/web -n k8s-lab --as=system:serviceaccount:k8s-lab:lab-deployer
+deployment.apps/web restarted
+
+$ kubectl rollout status deployment/web -n k8s-lab --timeout=120s
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "web" rollout to finish: 1 old replicas are pending termination...
+deployment "web" successfully rolled out
+
+$ kubectl create rolebinding sneaky --role=viewer --serviceaccount=k8s-lab:lab-deployer -n k8s-lab --as=system:serviceaccount:k8s-lab:lab-deployer
+error: failed to create rolebinding: rolebindings.rbac.authorization.k8s.io is forbidden: User "system:serviceaccount:k8s-lab:lab-deployer" cannot create resource "rolebindings" in API group "rbac.authorization.k8s.io" in the namespace "k8s-lab"
+
+$ kubectl get secret web-admin -n k8s-lab --as=system:serviceaccount:k8s-lab:lab-deployer
+Error from server (Forbidden): secrets "web-admin" is forbidden: User "system:serviceaccount:k8s-lab:lab-deployer" cannot get resource "secrets" in API group "" in the namespace "k8s-lab"
+
+# The web Pods run as the 'web' ServiceAccount with no API token mounted:
+$ kubectl get pod web-7cf45c7745-hgh56 -n k8s-lab -o jsonpath='serviceAccountName={.spec.serviceAccountName} automountServiceAccountToken={.spec.automountServiceAccountToken}'; echo
+serviceAccountName=web automountServiceAccountToken=false
+
+$ kubectl exec -n k8s-lab web-7cf45c7745-hgh56 -- ls /var/run/secrets/kubernetes.io/serviceaccount
+ls: /var/run/secrets/kubernetes.io/serviceaccount: No such file or directory
+command terminated with exit code 1
+
