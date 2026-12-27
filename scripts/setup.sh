@@ -17,6 +17,7 @@ kubectl apply -f manifests/06-limitrange-quota.yaml # guardrails before workload
 kubectl apply -f manifests/02-configmap.yaml -f manifests/02-secret.yaml  # config before the Pods that use it
 kubectl apply -f manifests/01-pod.yaml -f manifests/03-deployment.yaml
 kubectl apply -f manifests/04-service-clusterip.yaml -f manifests/05-service-nodeport.yaml
+kubectl apply -f manifests/08-hpa.yaml                # autoscale web on CPU/memory
 kubectl rollout status deployment/web -n k8s-lab --timeout=120s
 kubectl get all -n k8s-lab
 echo

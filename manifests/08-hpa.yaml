@@ -1,0 +1,53 @@
+# Horizontal Pod Autoscaler for the web Deployment (autoscaling/v2).
+#
+# Every 15 s the HPA controller reads Pod metrics from metrics-server and computes
+#   desiredReplicas = ceil(currentReplicas * currentUtilization / targetUtilization)
+# for each metric, then uses the largest result. Utilization is measured against the
+# container *requests* (100m CPU, 64Mi memory), which is why an HPA needs requests set.
+#
+# Note: the Deployment also declares replicas: 3 (= minReplicas). Re-applying it resets the
+# count to 3 and the HPA scales it back up if load is still high. Many teams drop
+# spec.replicas from the Deployment once an HPA owns it.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+  namespace: k8s-lab
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web
+  minReplicas: 3
+  maxReplicas: 6          # fits inside the namespace ResourceQuota (pods: 15, requests.cpu: 1500m)
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50     # 50% of the 100m request = 50m per Pod
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80     # 80% of the 64Mi request
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0  # react to load immediately
+      selectPolicy: Max              # use whichever policy allows the bigger step
+      policies:
+        - type: Pods
+          value: 2                   # add at most 2 Pods ...
+          periodSeconds: 15          # ... every 15 s
+        - type: Percent
+          value: 100                 # or at most double the Pods every 15 s
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 60 # wait for 60 s of low load before removing Pods (default 300)
+      selectPolicy: Min              # be conservative when shrinking
+      policies:
+        - type: Pods
+          value: 1                   # remove at most 1 Pod ...
+          periodSeconds: 30          # ... every 30 s

@@ -67,6 +67,16 @@ The first-attempt output is kept as evidence in [raw-04-services-first-attempt.t
 
 **Lesson:** test the failure path, not only the happy path. "The right password works" proved nothing here; "the wrong password is refused" did.
 
+### A5. The HPA load test's own load generator was OOMKilled
+
+**Symptom:** during the first HPA test, the web Deployment scaled 3 → 6 as expected, but the capture script hung at `kubectl wait --for=...Succeeded pod/load-generator` and timed out. Meanwhile the HPA scaled back down to 3 without the script recording it. Evidence: [raw-09-load-generator-oomkilled.txt](raw-09-load-generator-oomkilled.txt).
+
+**Diagnosis:** `kubectl get pod load-generator` showed `STATUS: OOMKilled`. That is the same failure as T3, but this time the problem was in my test tool, not the app. ApacheBench (`ab`) records timing data for every request in memory so it can print statistics at the end. I had passed `-n 100000000` so that `-t 240` would be the only limit, and with a 64Mi memory limit the container ran out of memory partway through. It never reached `Succeeded`, so the wait could not finish.
+
+**Fix:** in [load-generator.yaml](../manifests/checks/load-generator.yaml), the request cap is now `-n 2000000` and the memory limit is `256Mi`, which still fits the namespace quota. The capture script also samples one continuous timeline instead of blocking on `kubectl wait`, so the scale-down is recorded even if the load generator misbehaves.
+
+**Lesson:** load-testing tools need resource limits sized for them too, and a script should not block forever on a condition that a failure can make impossible.
+
 ---
 
 ## Part B: failures injected on purpose

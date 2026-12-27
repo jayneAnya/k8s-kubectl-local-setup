@@ -1,0 +1,31 @@
+# First HPA load test (2026-12-27): the load generator itself was OOMKilled.
+# Load generator at the time: ab -k -c 30 -t 240 -n 100000000 ..., limits.memory: 64Mi
+
+# Timeline (UTC), sampled every 15 s:
+18:59:18  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+18:59:34  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+18:59:50  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+19:00:06  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+19:00:22  cpu 139%/50%   memory 15%/80%   replicas 3 -> desired 6
+19:00:38  cpu 139%/50%   memory 15%/80%   replicas 6 -> desired 6
+19:00:55  cpu 139%/50%   memory 15%/80%   replicas 6 -> desired 6
+19:01:10  cpu 139%/50%   memory 15%/80%   replicas 6 -> desired 6
+19:01:27  cpu 219%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:01:42  cpu 219%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:01:59  cpu 219%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:02:15  cpu 219%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:02:31  cpu 218%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:02:47  cpu 218%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:03:03  cpu 218%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:03:19  cpu 164%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:03:35  cpu 164%/50%   memory 16%/80%   replicas 6 -> desired 6
+19:03:50  cpu 164%/50%   memory 16%/80%   replicas 6 -> desired 6
+
+$ kubectl get pod load-generator -n k8s-lab   (about 6 minutes in)
+NAME             READY   STATUS      RESTARTS   AGE
+load-generator   0/1     OOMKilled   0          9m55s
+
+$ kubectl logs load-generator -n k8s-lab | tail -2
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking web.k8s-lab.svc.cluster.local (be patient)

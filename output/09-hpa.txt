@@ -1,0 +1,151 @@
+# Task: Horizontal Pod Autoscaler (2026-12-27)
+
+$ kubectl apply -f manifests/08-hpa.yaml
+horizontalpodautoscaler.autoscaling/web unchanged
+
+$ kubectl get hpa -n k8s-lab
+NAME   REFERENCE        TARGETS                        MINPODS   MAXPODS   REPLICAS   AGE
+web    Deployment/web   cpu: 1%/50%, memory: 15%/80%   3         6         3          20m
+
+$ kubectl describe hpa web -n k8s-lab   (idle, before load)
+Name:                                                     web
+Namespace:                                                k8s-lab
+Labels:                                                   <none>
+Annotations:                                              <none>
+CreationTimestamp:                                        Sun, 27 Dec 2026 19:52:54 +0100
+Reference:                                                Deployment/web
+Metrics:                                                  ( current / target )
+  resource cpu on pods  (as a percentage of request):     1% (1m) / 50%
+  resource memory on pods  (as a percentage of request):  15% (10376Ki) / 80%
+Min replicas:                                             3
+Max replicas:                                             6
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods     Value: 2    Period: 15 seconds
+      - Type: Percent  Value: 100  Period: 15 seconds
+  Scale Down:
+    Stabilization Window: 60 seconds
+    Select Policy: Min
+    Policies:
+      - Type: Pods  Value: 1  Period: 30 seconds
+Deployment pods:    3 current / 3 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:
+  Type    Reason             Age                  From                       Message
+  ----    ------             ----                 ----                       -------
+  Normal  SuccessfulRescale  18m                  horizontal-pod-autoscaler  New size: 5; reason: cpu resource utilization (percentage of request) above target
+  Normal  SuccessfulRescale  13m (x2 over 17m)    horizontal-pod-autoscaler  New size: 6; reason: cpu resource utilization (percentage of request) above target
+  Normal  SuccessfulRescale  8m43s (x2 over 15m)  horizontal-pod-autoscaler  New size: 5; reason: All metrics below target
+  Normal  SuccessfulRescale  8m12s (x2 over 15m)  horizontal-pod-autoscaler  New size: 4; reason: All metrics below target
+  Normal  SuccessfulRescale  7m40s (x2 over 14m)  horizontal-pod-autoscaler  New size: 3; reason: All metrics below target
+
+$ kubectl apply -f manifests/checks/load-generator.yaml   (ab: 30 keep-alive connections for 240 s)
+pod/load-generator created
+
+# Timeline (UTC), sampled every 15 s. LOADGEN = load-generator Pod phase:
+LOADGEN Pending   19:13:52  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN Running   19:14:08  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN Running   19:14:26  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN Running   19:14:42  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN Running   19:14:59  cpu 125%/50%   memory 15%/80%   replicas 3 -> desired 6
+LOADGEN Running   19:15:15  cpu 125%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:15:32  cpu 125%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:15:48  cpu 204%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:16:05  cpu 204%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:16:21  cpu 204%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:16:39  cpu 204%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:16:55  cpu 216%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:17:13  cpu 216%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:17:30  cpu 216%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:17:46  cpu 216%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Running   19:18:04  cpu 214%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN Succeeded 19:18:20  cpu 214%/50%   memory 15%/80%   replicas 6 -> desired 6
+          --- load finished (Completed exitCode=0), Pod deleted; scale-down: 60 s stabilization, then at most 1 Pod per 30 s ---
+LOADGEN deleted   19:18:38  cpu 214%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:18:54  cpu 56%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:19:11  cpu 56%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:19:27  cpu 56%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:19:43  cpu 56%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:19:59  cpu 1%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:20:16  cpu 1%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:20:32  cpu 1%/50%   memory 15%/80%   replicas 6 -> desired 6
+LOADGEN deleted   19:20:49  cpu 1%/50%   memory 15%/80%   replicas 6 -> desired 5
+LOADGEN deleted   19:21:04  cpu 1%/50%   memory 15%/80%   replicas 5 -> desired 5
+LOADGEN deleted   19:21:21  cpu 1%/50%   memory 15%/80%   replicas 5 -> desired 4
+LOADGEN deleted   19:21:37  cpu 1%/50%   memory 15%/80%   replicas 4 -> desired 4
+LOADGEN deleted   19:21:54  cpu 1%/50%   memory 15%/80%   replicas 4 -> desired 3
+LOADGEN deleted   19:22:11  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:22:26  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:22:43  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:22:58  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:23:16  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:23:31  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:23:48  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:24:04  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:24:21  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:24:37  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:24:54  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:25:09  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:25:26  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+LOADGEN deleted   19:25:42  cpu 1%/50%   memory 15%/80%   replicas 3 -> desired 3
+
+$ kubectl top pods -n k8s-lab -l app=web   (under load, ~3 min in)
+NAME                   CPU(cores)   MEMORY(bytes)   
+web-6dc9b4cf68-gl6nj   187m         10Mi            
+web-6dc9b4cf68-kgj8r   225m         10Mi            
+web-6dc9b4cf68-pj95q   196m         10Mi            
+web-6dc9b4cf68-vb4qq   221m         10Mi            
+web-6dc9b4cf68-w44fn   242m         10Mi            
+web-6dc9b4cf68-wvbr8   226m         10Mi            
+
+$ kubectl describe hpa web -n k8s-lab   (under load)
+Metrics:                                                  ( current / target )
+  resource cpu on pods  (as a percentage of request):     216% (216m) / 50%
+  resource memory on pods  (as a percentage of request):  15% (10607274666m) / 80%
+  # ("m" = milli-bytes, a kubectl display quirk: 10607274666m bytes ~= 10.1 MiB)
+Min replicas:                                             3
+Max replicas:                                             6
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods     Value: 2    Period: 15 seconds
+      - Type: Percent  Value: 100  Period: 15 seconds
+  Scale Down:
+    Stabilization Window: 60 seconds
+    Select Policy: Min
+    Policies:
+      - Type: Pods  Value: 1  Period: 30 seconds
+Deployment pods:    6 current / 6 desired
+Conditions:
+
+$ kubectl logs load-generator -n k8s-lab | grep -E "Time taken|Complete requests|Failed requests|Requests per second"
+Time taken for tests:   240.000 seconds
+Complete requests:      1553585
+Failed requests:        0
+Requests per second:    6473.27 [#/sec] (mean)
+
+$ kubectl get events -n k8s-lab --field-selector involvedObject.kind=HorizontalPodAutoscaler
+# (also lists the two earlier test runs; see TROUBLESHOOTING A5)
+LAST SEEN   TYPE     REASON              OBJECT                        MESSAGE
+31m         Normal   SuccessfulRescale   horizontalpodautoscaler/web   New size: 5; reason: cpu resource utilization (percentage of request) above target
+11m         Normal   SuccessfulRescale   horizontalpodautoscaler/web   New size: 6; reason: cpu resource utilization (percentage of request) above target
+5m15s       Normal   SuccessfulRescale   horizontalpodautoscaler/web   New size: 5; reason: All metrics below target
+4m44s       Normal   SuccessfulRescale   horizontalpodautoscaler/web   New size: 4; reason: All metrics below target
+4m13s       Normal   SuccessfulRescale   horizontalpodautoscaler/web   New size: 3; reason: All metrics below target
+
+$ kubectl get hpa,deploy -n k8s-lab
+NAME                                      REFERENCE        TARGETS                        MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/web   Deployment/web   cpu: 1%/50%, memory: 15%/80%   3         6         3          33m
+
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/web   3/3     3            3           56m

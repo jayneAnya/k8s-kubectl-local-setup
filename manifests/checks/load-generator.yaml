@@ -1,0 +1,22 @@
+# Load generator for the HPA demo: ApacheBench (ab, from the httpd image) keeps 30 keep-alive
+# connections open to the web Service for up to 4 minutes (or 2 million requests). kube-proxy spreads the connections across
+# the web Pods, so their CPU use climbs above the HPA target.
+#   kubectl apply -f manifests/checks/load-generator.yaml
+#   kubectl get hpa web -n k8s-lab --watch
+#   kubectl delete -f manifests/checks/load-generator.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: load-generator
+  namespace: k8s-lab
+  labels:
+    app: load-generator
+spec:
+  restartPolicy: Never
+  containers:
+    - name: ab
+      image: httpd:2.4-alpine
+      command: ["ab", "-k", "-c", "30", "-t", "240", "-n", "2000000", "http://web.k8s-lab.svc.cluster.local/"]
+      resources:
+        requests: {cpu: 100m, memory: 32Mi}
+        limits: {cpu: 800m, memory: 256Mi}   # ab keeps timing data for every request in RAM (see TROUBLESHOOTING A5)
