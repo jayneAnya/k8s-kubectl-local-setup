@@ -1,19 +1,48 @@
-# Custom landing page served by the Deployment, so responses show which Pod answered.
+# Configuration lives outside the image, in ConfigMaps (non-sensitive) and Secrets (sensitive).
+#
+# app-config   -> injected into the container as environment variables (envFrom)
+# web-content  -> mounted as a file: an nginx config *template*. At startup the nginx image
+#                 runs envsubst on /etc/nginx/templates/*.template, so ${APP_GREETING} etc.
+#                 are filled in from app-config. Only defined env vars are substituted, so
+#                 nginx's own variables such as $hostname are left untouched.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: k8s-lab
+data:
+  APP_ENV: lab
+  APP_GREETING: "Hello from Kubernetes!"
+  APP_VERSION: "1.1.0"
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: web-content
   namespace: k8s-lab
 data:
-  default.conf: |
+  default.conf.template: |
     server {
       listen 80;
       location / {
         default_type text/plain;
-        return 200 "Hello from Kubernetes! Served by pod: $hostname\n";
+        return 200 "${APP_GREETING} Served by pod: $hostname (env=${APP_ENV}, version=${APP_VERSION})\n";
       }
       location /healthz {
         access_log off;
         return 200 "ok\n";
+      }
+      # Protected by HTTP basic auth; the password file comes from the web-admin Secret.
+      # `return` runs in nginx's rewrite phase, BEFORE the access phase where auth_basic
+      # checks the password, so `return` here would skip auth entirely (see TROUBLESHOOTING A4).
+      # try_files runs after the access phase, so the request is only answered once auth passes.
+      location /admin {
+        auth_basic "k8s-lab admin";
+        auth_basic_user_file /etc/nginx/secrets/htpasswd;
+        try_files /nonexistent @admin_ok;
+      }
+      location @admin_ok {
+        default_type text/plain;
+        return 200 "Admin area: authenticated as $remote_user on $hostname\n";
       }
     }

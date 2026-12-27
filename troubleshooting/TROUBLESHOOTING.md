@@ -57,6 +57,16 @@ We recommend to activate the WSL integration in Docker Desktop settings.
 
 The first-attempt output is kept as evidence in [raw-04-services-first-attempt.txt](raw-04-services-first-attempt.txt).
 
+### A4. The Secret-protected `/admin` page let everyone in
+
+**Symptom:** after adding HTTP basic auth to `/admin` (password file mounted from the `web-admin` Secret), the test client got `HTTP 200` with no credentials and with a wrong password. Evidence: [raw-08-admin-auth-bypass.txt](raw-08-admin-auth-bypass.txt).
+
+**Diagnosis:** Kubernetes was fine: `kubectl exec ... ls -lL /etc/nginx/secrets/` showed the `htpasswd` file was mounted and readable. The bug was in nginx. It handles a request in phases, and `return` runs in the *rewrite* phase, which comes **before** the *access* phase where `auth_basic` checks the password. So `return 200` answered the request before auth ever ran.
+
+**Fix:** in [02-configmap.yaml](../manifests/02-configmap.yaml), `/admin` now ends with `try_files /nonexistent @admin_ok;`. `try_files` runs after the access phase, so the request only reaches the named location that sends the response once the password is accepted. After `kubectl apply` and `kubectl rollout restart deployment/web`, the client got `401`, `401`, then `Admin area: authenticated as admin`.
+
+**Lesson:** test the failure path, not only the happy path. "The right password works" proved nothing here; "the wrong password is refused" did.
+
 ---
 
 ## Part B: failures injected on purpose

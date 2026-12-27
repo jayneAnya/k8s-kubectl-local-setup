@@ -1,5 +1,6 @@
 # Task 4 + Task 8: a Deployment keeps 3 replicas running, replaces failed Pods,
 # rolls out updates gradually, and declares CPU/memory requests and limits.
+# Configuration comes from the app-config / web-content ConfigMaps and the web-admin Secret.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,9 +31,16 @@ spec:
           ports:
             - name: http
               containerPort: 80
+          envFrom:             # every key in the app-config ConfigMap becomes an env var
+            - configMapRef:
+                name: app-config
           volumeMounts:
-            - name: nginx-conf
-              mountPath: /etc/nginx/conf.d
+            - name: nginx-template          # rendered into /etc/nginx/conf.d at startup
+              mountPath: /etc/nginx/templates
+              readOnly: true
+            - name: admin-secret            # Secret mounted as files, read-only
+              mountPath: /etc/nginx/secrets
+              readOnly: true
           resources:
             requests:          # what the scheduler reserves on the node
               cpu: 100m
@@ -53,6 +61,12 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 10
       volumes:
-        - name: nginx-conf
+        - name: nginx-template
           configMap:
             name: web-content
+        - name: admin-secret
+          secret:
+            secretName: web-admin
+            items:                          # mount only the key nginx needs
+              - key: htpasswd
+                path: htpasswd

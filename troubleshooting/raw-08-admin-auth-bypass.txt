@@ -1,0 +1,14 @@
+# First attempt at the Secret-protected /admin endpoint (2026-12-27).
+# Bug: nginx answered 200 with no / wrong credentials, because 'return' ran before auth_basic.
+# Config at the time:  location /admin { auth_basic ...; auth_basic_user_file ...; return 200 "..."; }
+
+$ kubectl logs -n k8s-lab secret-env-client
+--- no credentials:
+HTTP 200
+--- wrong password:
+HTTP 200
+--- credentials from the Secret:
+Admin area: authenticated as admin on web-64fdd87d97-vg279
+--- public page (values from the ConfigMap):
+Hello from Kubernetes! Served by pod: web-64fdd87d97-krt4s (env=lab, version=1.1.0)
+
