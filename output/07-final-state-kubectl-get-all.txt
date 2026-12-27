@@ -1,139 +1,69 @@
+# Final state of the k8s-lab namespace (2026-12-27, after all tasks incl. ConfigMaps/Secrets, HPA, RBAC)
+# The 0-replica ReplicaSets are old revisions kept for rollback (revisionHistoryLimit: 5).
+
 $ kubectl get all -n k8s-lab -o wide
 NAME                       READY   STATUS    RESTARTS   AGE     IP            NODE           NOMINATED NODE   READINESS GATES
-pod/hello-pod              1/1     Running   0          7m52s   10.244.0.5    k8s-learning   <none>           <none>
-pod/web-867fb96c69-bzhlz   1/1     Running   0          6m34s   10.244.0.16   k8s-learning   <none>           <none>
-pod/web-867fb96c69-spfcg   1/1     Running   0          6m31s   10.244.0.17   k8s-learning   <none>           <none>
-pod/web-867fb96c69-vgg9n   1/1     Running   0          6m37s   10.244.0.15   k8s-learning   <none>           <none>
+pod/hello-pod              1/1     Running   0          60m     10.244.0.5    k8s-learning   <none>           <none>
+pod/web-7cf45c7745-hgh56   1/1     Running   0          2m20s   10.244.0.58   k8s-learning   <none>           <none>
+pod/web-7cf45c7745-tm4vl   1/1     Running   0          2m28s   10.244.0.56   k8s-learning   <none>           <none>
+pod/web-7cf45c7745-zpc8j   1/1     Running   0          2m24s   10.244.0.57   k8s-learning   <none>           <none>
 
-NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE     SELECTOR
-service/web            ClusterIP   10.107.36.115   <none>        80/TCP         6m13s   app=web
-service/web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   6m13s   app=web
+NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE   SELECTOR
+service/web            ClusterIP   10.107.36.115   <none>        80/TCP         58m   app=web
+service/web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   58m   app=web
 
-NAME                  READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS   IMAGES              SELECTOR
-deployment.apps/web   3/3     3            3           7m43s   nginx        nginx:1.27-alpine   app=web
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES              SELECTOR
+deployment.apps/web   3/3     3            3           60m   nginx        nginx:1.27-alpine   app=web
 
 NAME                             DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES              SELECTOR
-replicaset.apps/web-79d477fddd   0         0         0       7m27s   nginx        nginx:1.28-alpine   app=web,pod-template-hash=79d477fddd
-replicaset.apps/web-867fb96c69   3         3         3       7m43s   nginx        nginx:1.27-alpine   app=web,pod-template-hash=867fb96c69
+replicaset.apps/web-64fdd87d97   0         0         0       39m     nginx        nginx:1.27-alpine   app=web,pod-template-hash=64fdd87d97
+replicaset.apps/web-6dc9b4cf68   0         0         0       38m     nginx        nginx:1.27-alpine   app=web,pod-template-hash=6dc9b4cf68
+replicaset.apps/web-6f9bbd6874   0         0         0       3m41s   nginx        nginx:1.27-alpine   app=web,pod-template-hash=6f9bbd6874
+replicaset.apps/web-7b97b97655   0         0         0       3m14s   nginx        nginx:1.27-alpine   app=web,pod-template-hash=7b97b97655
+replicaset.apps/web-7cf45c7745   3         3         3       2m28s   nginx        nginx:1.27-alpine   app=web,pod-template-hash=7cf45c7745
+replicaset.apps/web-867fb96c69   0         0         0       60m     nginx        nginx:1.27-alpine   app=web,pod-template-hash=867fb96c69
 
-$ kubectl get configmap,limitrange,resourcequota,endpointslices -n k8s-lab
+NAME                                      REFERENCE        TARGETS                        MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/web   Deployment/web   cpu: 1%/50%, memory: 15%/80%   3         6         3          37m
+
+$ kubectl get configmaps,secrets,serviceaccounts,roles,rolebindings,limitrange,resourcequota -n k8s-lab
 NAME                         DATA   AGE
-configmap/kube-root-ca.crt   1      8m37s
-configmap/web-content        1      7m43s
+configmap/app-config         3      39m
+configmap/kube-root-ca.crt   1      61m
+configmap/web-content        1      60m
+
+NAME               TYPE     DATA   AGE
+secret/web-admin   Opaque   3      39m
+
+NAME                          AGE
+serviceaccount/default        61m
+serviceaccount/lab-deployer   3m43s
+serviceaccount/lab-viewer     3m43s
+serviceaccount/web            3m43s
+
+NAME                                      CREATED AT
+role.rbac.authorization.k8s.io/deployer   2026-12-27T19:26:32Z
+role.rbac.authorization.k8s.io/viewer     2026-12-27T19:26:32Z
+
+NAME                                                         ROLE            AGE
+rolebinding.rbac.authorization.k8s.io/lab-deployer-binding   Role/deployer   3m43s
+rolebinding.rbac.authorization.k8s.io/lab-viewer-binding     Role/viewer     3m43s
 
 NAME                        CREATED AT
 limitrange/default-limits   2026-12-27T18:29:02Z
 
 NAME                      REQUEST                                                            LIMIT                                          AGE
-resourcequota/lab-quota   pods: 4/15, requests.cpu: 350m/1500m, requests.memory: 224Mi/1Gi   limits.cpu: 850m/3, limits.memory: 448Mi/2Gi   8m29s
+resourcequota/lab-quota   pods: 4/15, requests.cpu: 350m/1500m, requests.memory: 224Mi/1Gi   limits.cpu: 850m/3, limits.memory: 448Mi/2Gi   61m
 
-NAME                                                ADDRESSTYPE   PORTS   ENDPOINTS                             AGE
-endpointslice.discovery.k8s.io/web-m8nhq            IPv4          80      10.244.0.15,10.244.0.16,10.244.0.17   6m13s
-endpointslice.discovery.k8s.io/web-nodeport-6htmf   IPv4          80      10.244.0.17,10.244.0.15,10.244.0.16   6m13s
+$ kubectl get endpointslices -n k8s-lab
+NAME                 ADDRESSTYPE   PORTS   ENDPOINTS                             AGE
+web-m8nhq            IPv4          80      10.244.0.56,10.244.0.57,10.244.0.58   58m
+web-nodeport-6htmf   IPv4          80      10.244.0.56,10.244.0.57,10.244.0.58   58m
 
-$ kubectl describe deployment web -n k8s-lab | sed -n '1,/^Events/p'
-Name:                   web
-Namespace:              k8s-lab
-CreationTimestamp:      Sun, 27 Dec 2026 19:29:48 +0100
-Labels:                 app=web
-Annotations:            deployment.kubernetes.io/revision: 3
-Selector:               app=web
-Replicas:               3 desired | 3 updated | 3 total | 3 available | 0 unavailable
-StrategyType:           RollingUpdate
-MinReadySeconds:        0
-RollingUpdateStrategy:  0 max unavailable, 1 max surge
-Pod Template:
-  Labels:  app=web
-           tier=frontend
-  Containers:
-   nginx:
-    Image:      nginx:1.27-alpine
-    Port:       80/TCP (http)
-    Host Port:  0/TCP (http)
-    Limits:
-      cpu:     250m
-      memory:  128Mi
-    Requests:
-      cpu:        100m
-      memory:     64Mi
-    Liveness:     http-get http://:http/healthz delay=5s timeout=1s period=10s successThreshold=1 failureThreshold=3
-    Readiness:    http-get http://:http/healthz delay=2s timeout=1s period=5s successThreshold=1 failureThreshold=3
-    Environment:  <none>
-    Mounts:
-      /etc/nginx/conf.d from nginx-conf (rw)
-  Volumes:
-   nginx-conf:
-    Type:          ConfigMap (a volume populated by a ConfigMap)
-    Name:          web-content
-    Optional:      false
-  Node-Selectors:  <none>
-  Tolerations:     <none>
-Conditions:
-  Type           Status  Reason
-  ----           ------  ------
-  Available      True    MinimumReplicasAvailable
-  Progressing    True    NewReplicaSetAvailable
-OldReplicaSets:  web-79d477fddd (0/0 replicas created)
-NewReplicaSet:   web-867fb96c69 (3/3 replicas created)
-Events:
-
-$ kubectl describe svc web-nodeport -n k8s-lab
-Name:                     web-nodeport
-Namespace:                k8s-lab
-Labels:                   <none>
-Annotations:              <none>
-Selector:                 app=web
-Type:                     NodePort
-IP Family Policy:         SingleStack
-IP Families:              IPv4
-IP:                       10.108.74.222
-IPs:                      10.108.74.222
-Port:                     http  80/TCP
-TargetPort:               http/TCP
-NodePort:                 http  30080/TCP
-Endpoints:                10.244.0.17:80,10.244.0.15:80,10.244.0.16:80
-Session Affinity:         None
-External Traffic Policy:  Cluster
-Internal Traffic Policy:  Cluster
-Events:                   <none>
-
-$ kubectl logs web-867fb96c69-bzhlz -n k8s-lab --tail=10
-2026/12/27 18:30:59 [notice] 1#1: start worker process 28
-2026/12/27 18:30:59 [notice] 1#1: start worker process 29
-2026/12/27 18:30:59 [notice] 1#1: start worker process 30
-2026/12/27 18:30:59 [notice] 1#1: start worker process 31
-2026/12/27 18:30:59 [notice] 1#1: start worker process 32
-10.244.0.18 - - [27/Dec/2026:18:31:44 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-
-$ kubectl logs -n k8s-lab -l app=web --prefix --tail=3
-[pod/web-867fb96c69-spfcg/nginx] 10.244.0.18 - - [27/Dec/2026:18:31:44 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-[pod/web-867fb96c69-spfcg/nginx] 10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-[pod/web-867fb96c69-spfcg/nginx] 10.244.0.1 - - [27/Dec/2026:18:32:35 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.5.0" "-"
-[pod/web-867fb96c69-vgg9n/nginx] 10.244.0.1 - - [27/Dec/2026:18:32:35 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.5.0" "-"
-[pod/web-867fb96c69-vgg9n/nginx] 10.244.0.1 - - [27/Dec/2026:18:32:35 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.5.0" "-"
-[pod/web-867fb96c69-vgg9n/nginx] 127.0.0.1 - - [27/Dec/2026:18:32:38 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.5.0" "-"
-[pod/web-867fb96c69-bzhlz/nginx] 10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-[pod/web-867fb96c69-bzhlz/nginx] 10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-[pod/web-867fb96c69-bzhlz/nginx] 10.244.0.19 - - [27/Dec/2026:18:32:31 +0000] "GET / HTTP/1.1" 200 59 "-" "curl/8.11.1" "-"
-
-$ kubectl get events -n k8s-lab --sort-by=.lastTimestamp | tail -15
-2m34s       Normal    Created             pod/t2-crashloop            Container created
-2m34s       Normal    Started             pod/t2-crashloop            Container started
-2m28s       Normal    Scheduled           pod/t5-unschedulable        Successfully assigned k8s-lab/t5-unschedulable to k8s-learning
-2m27s       Normal    Started             pod/t5-unschedulable        Container started
-2m27s       Normal    Pulled              pod/t5-unschedulable        Container image "nginx:1.27-alpine" already present on machine and can be accessed by the pod
-2m27s       Normal    Created             pod/t5-unschedulable        Container created
-2m24s       Normal    Scheduled           pod/t6-quota-exceeded       Successfully assigned k8s-lab/t6-quota-exceeded to k8s-learning
-2m23s       Normal    Pulled              pod/t6-quota-exceeded       Container image "nginx:1.27-alpine" already present on machine and can be accessed by the pod
-2m23s       Normal    Created             pod/t6-quota-exceeded       Container created
-2m23s       Normal    Started             pod/t6-quota-exceeded       Container started
-2m9s        Normal    Scheduled           pod/cpu-burner              Successfully assigned k8s-lab/cpu-burner to k8s-learning
-2m8s        Normal    Started             pod/cpu-burner              Container started
-2m8s        Normal    Created             pod/cpu-burner              Container created
-2m8s        Normal    Pulled              pod/cpu-burner              Container image "busybox:1.37" already present on machine and can be accessed by the pod
-34s         Normal    Killing             pod/cpu-burner              Stopping container burner
+$ kubectl top pods -n k8s-lab
+NAME                   CPU(cores)   MEMORY(bytes)   
+hello-pod              0m           9Mi             
+web-7cf45c7745-hgh56   1m           10Mi            
+web-7cf45c7745-tm4vl   1m           9Mi             
+web-7cf45c7745-zpc8j   1m           9Mi             
 

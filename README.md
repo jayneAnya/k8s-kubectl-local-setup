@@ -4,11 +4,13 @@ This project runs a local, single-node Kubernetes cluster with **minikube** on *
 
 It covers:
 
-- Pods, Deployments, Services, ConfigMaps, LimitRanges and ResourceQuotas
-- self-healing, scaling and rolling updates
+- Pods, Deployments and Services
+- configuration with ConfigMaps, and sensitive data with Secrets
+- self-healing, manual scaling, rolling updates, and autoscaling with a HorizontalPodAutoscaler
 - internal and external networking
-- resource limits
-- six deliberately broken scenarios, each diagnosed and fixed
+- resource requests and limits, LimitRanges and ResourceQuotas
+- RBAC: ServiceAccounts, Roles and RoleBindings for least-privilege namespace isolation
+- six deliberately broken scenarios, plus five real problems from setup, each diagnosed and fixed
 
 Every command output in [output/](output/) was captured from the real cluster on 2026-12-27.
 
@@ -24,9 +26,10 @@ Every command output in [output/](output/) was captured from the real cluster on
 ```
 k8s-kubectl-local-setup/
 ├── manifests/          # declarative config, applied with kubectl apply
+│   └── checks/         # one-off test Pods (Secret client, HPA load generator), not part of the app
 ├── troubleshooting/    # TROUBLESHOOTING.md + broken/ manifests used for failure drills
 ├── output/             # captured terminal output for each task
-└── scripts/            # setup.sh, verify.sh, cleanup.sh
+└── scripts/            # setup.sh, verify.sh, cleanup.sh, hpa-demo.sh, rbac-demo.sh
 ```
 
 ---
@@ -91,7 +94,8 @@ Captured output: [output/02-pod-deployment.txt](output/02-pod-deployment.txt)
 - a `RollingUpdate` strategy with `maxUnavailable: 0`, so there is no downtime during updates
 - readiness and liveness probes on `/healthz`
 - CPU and memory requests and limits
-- an nginx config mounted from a ConfigMap ([02-configmap.yaml](manifests/02-configmap.yaml)), so every response names the Pod that served it
+- an nginx config template and environment variables from ConfigMaps, and an admin password file from a Secret (see [section 9](#9-configmaps-and-secrets)), so every response names the Pod that served it
+- its own ServiceAccount, with no Kubernetes API token mounted (see [section 11](#11-rbac-and-namespace-isolation))
 
 What I demonstrated:
 
@@ -127,9 +131,9 @@ curl localhost:8081
 Sample output:
 
 ```
-Hello from Kubernetes! Served by pod: web-867fb96c69-spfcg
-Hello from Kubernetes! Served by pod: web-867fb96c69-bzhlz
-Hello from Kubernetes! Served by pod: web-867fb96c69-vgg9n
+Hello from Kubernetes! Served by pod: web-7cf45c7745-tm4vl (env=lab, version=1.1.0)
+Hello from Kubernetes! Served by pod: web-7cf45c7745-hgh56 (env=lab, version=1.1.0)
+Hello from Kubernetes! Served by pod: web-7cf45c7745-zpc8j (env=lab, version=1.1.0)
 ```
 
 Services find their Pods through **label selectors**. `kubectl get endpointslices` shows the 3 Pod IPs behind each Service, and only **Ready** Pods (those passing the readiness probe) are listed.
@@ -147,30 +151,32 @@ Captured output: [output/04-services.txt](output/04-services.txt)
 | `kubectl top nodes` / `kubectl top pods` | Live CPU and memory use (metrics-server) |
 | `kubectl get pods -o custom-columns=...` | Custom tables, such as QoS class and resources per Pod |
 
-Final state, from [output/07-final-state-kubectl-get-all.txt](output/07-final-state-kubectl-get-all.txt):
+Final state, from [output/07-final-state-kubectl-get-all.txt](output/07-final-state-kubectl-get-all.txt) (old 0-replica ReplicaSets omitted here):
 
 ```
-NAME                       READY   STATUS    RESTARTS   AGE     IP            NODE
-pod/hello-pod              1/1     Running   0          7m52s   10.244.0.5    k8s-learning
-pod/web-867fb96c69-bzhlz   1/1     Running   0          6m34s   10.244.0.16   k8s-learning
-pod/web-867fb96c69-spfcg   1/1     Running   0          6m31s   10.244.0.17   k8s-learning
-pod/web-867fb96c69-vgg9n   1/1     Running   0          6m37s   10.244.0.15   k8s-learning
+NAME                       READY   STATUS    RESTARTS   AGE   IP            NODE
+pod/hello-pod              1/1     Running   0          59m   10.244.0.5    k8s-learning
+pod/web-7cf45c7745-hgh56   1/1     Running   0          53s   10.244.0.58   k8s-learning
+pod/web-7cf45c7745-tm4vl   1/1     Running   0          61s   10.244.0.56   k8s-learning
+pod/web-7cf45c7745-zpc8j   1/1     Running   0          57s   10.244.0.57   k8s-learning
 
 NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
-service/web            ClusterIP   10.107.36.115   <none>        80/TCP         6m13s
-service/web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   6m13s
+service/web            ClusterIP   10.107.36.115   <none>        80/TCP         57m
+service/web-nodeport   NodePort    10.108.74.222   <none>        80:30080/TCP   57m
 
 NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
-deployment.apps/web   3/3     3            3           7m43s
+deployment.apps/web   3/3     3            3           58m
 
 NAME                             DESIRED   CURRENT   READY   AGE
-replicaset.apps/web-79d477fddd   0         0         0       7m27s   (old 1.28 revision, kept for rollback)
-replicaset.apps/web-867fb96c69   3         3         3       7m43s
+replicaset.apps/web-7cf45c7745   3         3         3       61s
+
+NAME                                      REFERENCE        TARGETS                        MINPODS   MAXPODS   REPLICAS
+horizontalpodautoscaler.autoscaling/web   Deployment/web   cpu: 1%/50%, memory: 15%/80%   3         6         3
 ```
 
 ## 7. Resource troubleshooting (Task 7)
 
-I caused six common failures on purpose: `ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`, a Service with no endpoints, a `Pending` Pod that can't be scheduled, and a Pod rejected by quota. I diagnosed each with `get`, `describe`, `events` and `logs`, then fixed it. I also logged three real problems from setup: Docker Desktop not running, a dry-run ordering error, and a port clash with Jenkins.
+I caused six common failures on purpose: `ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`, a Service with no endpoints, a `Pending` Pod that can't be scheduled, and a Pod rejected by quota. I diagnosed each with `get`, `describe`, `events` and `logs`, then fixed it. I also logged five real problems from setup: Docker Desktop not running, a dry-run ordering error, a port clash with Jenkins, an nginx auth bypass on the Secret-protected page, and an HPA load generator that was itself OOMKilled.
 
 See **[troubleshooting/TROUBLESHOOTING.md](troubleshooting/TROUBLESHOOTING.md)** for the full log.
 
@@ -199,6 +205,92 @@ What I observed:
 
 Captured output: [output/06-resources.txt](output/06-resources.txt)
 
+## 9. ConfigMaps and Secrets
+
+Configuration is kept out of the container image, so the same image can run anywhere with different settings.
+
+| Object | Kind | How the Pods consume it | Contents |
+|---|---|---|---|
+| `app-config` | ConfigMap | **Environment variables** (`envFrom`) | `APP_ENV`, `APP_GREETING`, `APP_VERSION` |
+| `web-content` | ConfigMap | **Mounted file**: an nginx config template that the nginx image renders with `envsubst` at startup | the server config, with `${APP_GREETING}` and the other variables filled in |
+| `web-admin` | Secret | **Mounted file**: only the `htpasswd` key, read-only, for HTTP basic auth on `/admin` | `username`, `password`, `htpasswd` |
+| `web-admin` | Secret | **Environment variables** (`secretKeyRef`) in the [test client](manifests/checks/secret-env-client.yaml) | the username and password the client logs in with |
+
+Manifests: [02-configmap.yaml](manifests/02-configmap.yaml), [02-secret.yaml](manifests/02-secret.yaml)
+
+Results from [output/08-config-and-secrets.txt](output/08-config-and-secrets.txt):
+
+```
+--- no credentials:
+HTTP 401
+--- wrong password:
+HTTP 401
+--- credentials from the Secret:
+Admin area: authenticated as admin on web-6dc9b4cf68-wvbr8
+--- public page (values from the ConfigMap):
+Hello from Kubernetes! Served by pod: web-6dc9b4cf68-wvbr8 (env=lab, version=1.1.0)
+```
+
+Notes on handling the Secret:
+
+- **The values in `02-secret.yaml` are demo-only.** They exist only in this local cluster. In a real project, a Secret with real values is never committed to git. It is created out-of-band with `kubectl create secret`, or managed with a tool such as Sealed Secrets, SOPS or External Secrets.
+- **Secrets are base64-encoded, not encrypted.** `kubectl get secret -o jsonpath='{.data.username}' | base64 -d` prints `admin`. Real protection comes from RBAC: neither role in section 11 can read Secrets.
+- **Least exposure:** the web Pods mount only the `htpasswd` key, and it is mounted read-only. `kubectl describe secret` shows sizes, not values.
+- **Changes need a restart:** environment variables and the rendered template are read only when a container starts. After editing a ConfigMap, run `kubectl rollout restart deployment/web`.
+
+## 10. Horizontal Pod Autoscaler
+
+[08-hpa.yaml](manifests/08-hpa.yaml) is an `autoscaling/v2` HPA for the `web` Deployment:
+
+| Setting | Value | Why |
+|---|---|---|
+| Replicas | min 3, max 6 | 3 keeps high availability; 6 still fits the namespace ResourceQuota |
+| CPU target | 50% of the 100m request | measured by metrics-server, which is why the Deployment must declare requests |
+| Memory target | 80% of the 64Mi request | a second metric; the HPA scales on whichever metric needs more replicas |
+| Scale-up policy | no stabilization window; up to +2 Pods or +100% every 15 s, whichever is larger (`selectPolicy: Max`) | react quickly to load |
+| Scale-down policy | 60 s stabilization window, then at most 1 Pod every 30 s (`selectPolicy: Min`) | avoid flapping when load dips briefly |
+
+`./scripts/hpa-demo.sh` runs a [load generator](manifests/checks/load-generator.yaml): ApacheBench with 30 keep-alive connections for 240 s. The script records the timeline below. It is trimmed from [output/09-hpa.txt](output/09-hpa.txt).
+
+```
+LOADGEN Running   19:14:42  cpu 1%/50%     replicas 3 -> desired 3
+LOADGEN Running   19:14:59  cpu 125%/50%   replicas 3 -> desired 6    <- load arrives: 3 x 125/50 = 7.5, capped at max 6
+LOADGEN Running   19:15:15  cpu 125%/50%   replicas 6 -> desired 6    <- doubled in one step (100% policy)
+LOADGEN Running   19:16:55  cpu 216%/50%   replicas 6 -> desired 6    <- held at maxReplicas while CPU stays high
+LOADGEN Succeeded 19:18:20  cpu 214%/50%   replicas 6 -> desired 6    <- 1,553,585 requests, 0 failed, ~6,470 req/s
+LOADGEN deleted   19:19:59  cpu 1%/50%     replicas 6 -> desired 6    <- low, but inside the 60 s window
+LOADGEN deleted   19:20:49  cpu 1%/50%     replicas 6 -> desired 5
+LOADGEN deleted   19:21:21  cpu 1%/50%     replicas 5 -> desired 4    <- one Pod per 30 s
+LOADGEN deleted   19:21:54  cpu 1%/50%     replicas 4 -> desired 3    <- back at minReplicas
+```
+
+Under load, `kubectl top pods` showed each of the 6 Pods at about 190–240m CPU. That is close to the 250m limit, so the Pods were being throttled. In a real system, `maxReplicas` or the per-Pod limit would be raised.
+
+## 11. RBAC and namespace isolation
+
+[09-rbac.yaml](manifests/09-rbac.yaml) uses only **namespaced** Roles and RoleBindings. Nothing it grants applies outside `k8s-lab`.
+
+| ServiceAccount | Role | Can | Cannot |
+|---|---|---|---|
+| `web` | none | nothing; no API token is even mounted into the Pods | call the Kubernetes API at all |
+| `lab-viewer` | `viewer` | get, list and watch Pods, logs, Services, ConfigMaps, events, Deployments, ReplicaSets, HPAs and EndpointSlices | read Secrets, change anything, see other namespaces or nodes |
+| `lab-deployer` | `deployer` | create and update Deployments, Services, ConfigMaps and HPAs; read Pods and logs | read Secrets, delete anything, create Roles or RoleBindings (no privilege escalation), see other namespaces |
+
+Verified in [output/10-rbac.txt](output/10-rbac.txt), with `./scripts/rbac-demo.sh`, in two ways:
+
+1. **`kubectl auth can-i ... --as=system:serviceaccount:k8s-lab:<name>`** builds a full yes/no matrix for each identity.
+2. **Real requests** authenticated only by a short-lived token from `kubectl create token lab-viewer --duration=10m`:
+
+```
+$ kubectl auth whoami                      -> system:serviceaccount:k8s-lab:lab-viewer
+$ kubectl get pods -n k8s-lab              -> lists the 4 Pods
+$ kubectl get secrets -n k8s-lab           -> Forbidden: cannot list resource "secrets" ... in the namespace "k8s-lab"
+$ kubectl get pods -n kube-system          -> Forbidden: cannot list resource "pods" ... in the namespace "kube-system"
+$ kubectl delete pod hello-pod -n k8s-lab  -> Forbidden: cannot delete resource "pods"
+```
+
+`lab-deployer` was able to run `kubectl rollout restart deployment/web`. Its attempt to create a RoleBinding, which would have granted itself more access, was refused. In the web Pods, `/var/run/secrets/kubernetes.io/serviceaccount` does not exist, because `automountServiceAccountToken: false` is set.
+
 ---
 
 ## Key concepts learned
@@ -208,6 +300,9 @@ Captured output: [output/06-resources.txt](output/06-resources.txt)
 - **Labels connect everything:** Deployments select Pods by label, and so do Services. A one-letter label typo breaks traffic without any error message (T4).
 - **Readiness is not the same as liveness:** readiness decides whether a Pod gets traffic, and liveness decides whether it gets restarted.
 - **Admission order matters:** LimitRange defaults are applied before validation and quota checks (T6).
+- **Config is not code:** ConfigMaps and Secrets let the same image run with different settings. A Secret is only as safe as the RBAC around it, because base64 is not encryption.
+- **Autoscaling needs requests:** the HPA measures utilization as a percentage of each container's request. Its `behavior` policies control how fast it scales up and down.
+- **Least privilege by default:** an app that never calls the API gets no token, and humans or pipelines get namespaced Roles with only the verbs they need.
 
 ## Clean up
 
