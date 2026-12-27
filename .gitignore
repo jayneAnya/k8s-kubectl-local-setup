@@ -6,3 +6,7 @@
 # never commit cluster credentials
 kubeconfig
 *.kubeconfig
+# local secrets: never commit
+.local/
+manifests/02-secret.yaml
+*.env

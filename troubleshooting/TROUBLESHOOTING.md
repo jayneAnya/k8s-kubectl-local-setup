@@ -77,6 +77,19 @@ The first-attempt output is kept as evidence in [raw-04-services-first-attempt.t
 
 **Lesson:** load-testing tools need resource limits sized for them too, and a script should not block forever on a condition that a failure can make impossible.
 
+### A6. A password was committed to the public repository
+
+**Symptom:** the first version of the Secret manifest (`manifests/02-secret.yaml`) held the admin password, and its nginx hash, in plain text under `stringData`. It was pushed to the public GitHub repository. The value only worked on this local cluster, but anyone could read it.
+
+**Diagnosis:** deleting the file in a new commit would not have been enough, because every earlier commit still contained it and `git log -p` shows it to anyone. `git log -S'<password>'` pinpointed the single commit that added it.
+
+**Fix:**
+1. **Stop storing it:** [scripts/create-secret.sh](../scripts/create-secret.sh) now generates a random password and creates the Secret directly in the cluster (`kubectl create secret generic ... --dry-run=client -o yaml | kubectl apply -f -`). The password is saved only to the git-ignored `.local/` folder. The repository keeps a placeholder-only [example](../manifests/examples/web-admin-secret.example.yaml), and `.gitignore` blocks `manifests/02-secret.yaml`, `.local/` and `*.env`.
+2. **Remove it from history:** `git filter-branch --index-filter 'git rm --cached --ignore-unmatch manifests/02-secret.yaml'` rewrote every commit without the file, then I force-pushed. `git grep` across `git rev-list main` found no trace of the password or its hash afterwards.
+3. **Rotate it:** a leaked password must be treated as compromised even after cleanup, because clones and caches may still hold it. Running `create-secret.sh` replaced it and restarted the Pods. A request with the old password now gets `HTTP 401`.
+
+**Lesson:** never put real secret values in a manifest that goes into git, not even "demo" ones. If it happens: rotate the secret, remove it from history, and add a `.gitignore` rule so it can't happen again.
+
 ---
 
 ## Part B: failures injected on purpose

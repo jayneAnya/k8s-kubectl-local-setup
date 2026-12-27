@@ -10,7 +10,7 @@ It covers:
 - internal and external networking
 - resource requests and limits, LimitRanges and ResourceQuotas
 - RBAC: ServiceAccounts, Roles and RoleBindings for least-privilege namespace isolation
-- six deliberately broken scenarios, plus five real problems from setup, each diagnosed and fixed
+- six deliberately broken scenarios, plus six real problems from setup, each diagnosed and fixed
 
 Every command output in [output/](output/) was captured from the real cluster on 2026-12-27.
 
@@ -176,7 +176,7 @@ horizontalpodautoscaler.autoscaling/web   Deployment/web   cpu: 1%/50%, memory: 
 
 ## 7. Resource troubleshooting (Task 7)
 
-I caused six common failures on purpose: `ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`, a Service with no endpoints, a `Pending` Pod that can't be scheduled, and a Pod rejected by quota. I diagnosed each with `get`, `describe`, `events` and `logs`, then fixed it. I also logged five real problems from setup: Docker Desktop not running, a dry-run ordering error, a port clash with Jenkins, an nginx auth bypass on the Secret-protected page, and an HPA load generator that was itself OOMKilled.
+I caused six common failures on purpose: `ImagePullBackOff`, `CrashLoopBackOff`, `OOMKilled`, a Service with no endpoints, a `Pending` Pod that can't be scheduled, and a Pod rejected by quota. I diagnosed each with `get`, `describe`, `events` and `logs`, then fixed it. I also logged six real problems from setup: Docker Desktop not running, a dry-run ordering error, a port clash with Jenkins, an nginx auth bypass on the Secret-protected page, an HPA load generator that was itself OOMKilled, and a demo password committed to git (removed from history and rotated).
 
 See **[troubleshooting/TROUBLESHOOTING.md](troubleshooting/TROUBLESHOOTING.md)** for the full log.
 
@@ -216,7 +216,7 @@ Configuration is kept out of the container image, so the same image can run anyw
 | `web-admin` | Secret | **Mounted file**: only the `htpasswd` key, read-only, for HTTP basic auth on `/admin` | `username`, `password`, `htpasswd` |
 | `web-admin` | Secret | **Environment variables** (`secretKeyRef`) in the [test client](manifests/checks/secret-env-client.yaml) | the username and password the client logs in with |
 
-Manifests: [02-configmap.yaml](manifests/02-configmap.yaml), [02-secret.yaml](manifests/02-secret.yaml)
+Manifests and scripts: [02-configmap.yaml](manifests/02-configmap.yaml), [scripts/create-secret.sh](scripts/create-secret.sh), and the placeholder-only [web-admin-secret.example.yaml](manifests/examples/web-admin-secret.example.yaml)
 
 Results from [output/08-config-and-secrets.txt](output/08-config-and-secrets.txt):
 
@@ -233,7 +233,7 @@ Hello from Kubernetes! Served by pod: web-6dc9b4cf68-wvbr8 (env=lab, version=1.1
 
 Notes on handling the Secret:
 
-- **The values in `02-secret.yaml` are demo-only.** They exist only in this local cluster. In a real project, a Secret with real values is never committed to git. It is created out-of-band with `kubectl create secret`, or managed with a tool such as Sealed Secrets, SOPS or External Secrets.
+- **No password is stored in this repository.** [scripts/create-secret.sh](scripts/create-secret.sh) generates a random password, hashes it for nginx with `openssl passwd -apr1`, and creates the Secret directly in the cluster with `kubectl create secret generic ... --dry-run=client -o yaml | kubectl apply -f -`. The password is saved to `.local/web-admin-password`, which is git-ignored and readable only by you. Running the script again rotates the password and restarts the web Pods. In a team, a tool such as Sealed Secrets, SOPS or External Secrets would do this job.
 - **Secrets are base64-encoded, not encrypted.** `kubectl get secret -o jsonpath='{.data.username}' | base64 -d` prints `admin`. Real protection comes from RBAC: neither role in section 11 can read Secrets.
 - **Least exposure:** the web Pods mount only the `htpasswd` key, and it is mounted read-only. `kubectl describe secret` shows sizes, not values.
 - **Changes need a restart:** environment variables and the rendered template are read only when a container starts. After editing a ConfigMap, run `kubectl rollout restart deployment/web`.
